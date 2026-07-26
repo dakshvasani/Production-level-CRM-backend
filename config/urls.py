@@ -32,6 +32,7 @@ urlpatterns = [
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
     path("api/auth/", include("accounts.urls")),
+    path("api/", include("organizations.urls")),
 
     # App routes will be added here starting Day 2, e.g.:
     # path("api/auth/", include("accounts.urls")),

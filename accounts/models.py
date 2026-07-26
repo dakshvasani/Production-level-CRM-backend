@@ -29,6 +29,15 @@ class User(AbstractUser):
         on_delete=models.SET_NULL, related_name="team_members",
     )
 
+    organization = models.ForeignKey(
+        "organizations.Organization", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="employees",
+    )
+    team = models.ForeignKey(
+        "organizations.Team", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="members",
+    )
+
     history = HistoricalRecords()
 
     USERNAME_FIELD = "username"
