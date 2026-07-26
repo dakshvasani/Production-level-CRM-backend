@@ -7,8 +7,6 @@ User = get_user_model()
 
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
-    """Adds basic user info into the token response payload."""
-
     def validate(self, attrs):
         data = super().validate(attrs)
         data["user"] = {
@@ -17,6 +15,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             "email": self.user.email,
             "first_name": self.user.first_name,
             "last_name": self.user.last_name,
+            "role": self.user.role,
             "avatar": self.user.avatar.url if self.user.avatar else None,
         }
         return data
@@ -27,9 +26,35 @@ class ProfileSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             "id", "username", "email", "first_name", "last_name",
-            "phone", "avatar", "date_joined",
+            "phone", "avatar", "role", "date_joined",
         ]
-        read_only_fields = ["id", "username", "date_joined"]
+        read_only_fields = ["id", "username", "role", "date_joined"]
+
+
+class UserSerializer(serializers.ModelSerializer):
+    manager_name = serializers.CharField(source="manager.get_full_name", read_only=True)
+
+    class Meta:
+        model = User
+        fields = [
+            "id", "username", "email", "first_name", "last_name", "phone",
+            "avatar", "role", "manager", "manager_name",
+            "is_active_employee", "date_joined",
+        ]
+        read_only_fields = ["id", "date_joined"]
+
+    def create(self, validated_data):
+        password = User.objects.make_random_password()
+        user = User(**validated_data)
+        user.set_password(password)
+        user.save()
+        # In production: send this password via email instead of returning it.
+        user._generated_password = password
+        return user
+
+
+class ResetPasswordSerializer(serializers.Serializer):
+    new_password = serializers.CharField(write_only=True, validators=[validate_password])
 
 
 class ChangePasswordSerializer(serializers.Serializer):
