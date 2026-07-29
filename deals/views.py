@@ -44,6 +44,7 @@ class DealViewSet(OrganizationScopedQuerySetMixin, viewsets.ModelViewSet):
     def move_stage(self, request, pk=None):
         """Dedicated endpoint for drag-and-drop stage transitions."""
         deal = self.get_object()
+        old_stage_name = deal.stage.name
         stage_id = request.data.get("stage")
         try:
             stage = Stage.objects.get(id=stage_id, organization=deal.organization)
@@ -55,6 +56,17 @@ class DealViewSet(OrganizationScopedQuerySetMixin, viewsets.ModelViewSet):
         elif stage.is_lost:
             deal.probability = 0
         deal.save()
+
+        from django.contrib.contenttypes.models import ContentType
+        from activities.models import Activity, ActivityType
+        Activity.objects.create(
+            organization=deal.organization,
+            content_type=ContentType.objects.get(app_label="deals", model="deal"),
+            object_id=deal.id,
+            activity_type=ActivityType.SYSTEM,
+            subject=f"Moved from {old_stage_name} to {stage.name}",
+            owner=request.user,
+        )
         return Response(DealSerializer(deal).data)
 
     @action(detail=False, methods=["get"])

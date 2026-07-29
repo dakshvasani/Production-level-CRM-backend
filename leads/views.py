@@ -43,6 +43,21 @@ class LeadViewSet(OrganizationScopedQuerySetMixin, viewsets.ModelViewSet):
             owner=serializer.validated_data.get("owner") or self.request.user,
         )
 
+    def perform_update(self, serializer):
+        old_status = self.get_object().status
+        instance = serializer.save()
+        if instance.status != old_status:
+            from django.contrib.contenttypes.models import ContentType
+            from activities.models import Activity, ActivityType
+            Activity.objects.create(
+                organization=instance.organization,
+                content_type=ContentType.objects.get(app_label="leads", model="lead"),
+                object_id=instance.id,
+                activity_type=ActivityType.SYSTEM,
+                subject=f"Status changed to {instance.status}",
+                owner=self.request.user,
+            )
+
     @action(detail=False, methods=["get"])
     def export_csv(self, request):
         queryset = self.filter_queryset(self.get_queryset())
