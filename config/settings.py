@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "leads",
     "deals",
     "activities",
+    "tasks",
 ]
 
 AUTH_USER_MODEL = "accounts.User"

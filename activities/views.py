@@ -5,6 +5,10 @@ from rest_framework.response import Response
 from organizations.mixins import OrganizationScopedQuerySetMixin
 from .models import Activity, Note, Attachment
 from .serializers import ActivitySerializer, NoteSerializer, AttachmentSerializer, TARGET_MODEL_MAP
+from datetime import datetime
+from django.utils.dateparse import parse_date
+from tasks.models import Task
+from .models import ActivityType
 
 
 class ActivityViewSet(OrganizationScopedQuerySetMixin, viewsets.ModelViewSet):
@@ -92,3 +96,47 @@ class TimelineView(APIView):
 
         entries.sort(key=lambda e: e["created_at"], reverse=True)
         return Response(entries)
+
+class CalendarView(APIView):
+    """
+    GET /api/calendar/?start=2026-08-01&end=2026-08-31
+    Merges Task due dates and Meeting-type Activities into one event feed
+    for the Month/Week calendar views.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        start = parse_date(request.query_params.get("start", ""))
+        end = parse_date(request.query_params.get("end", ""))
+        if not start or not end:
+            return Response({"detail": "start and end (YYYY-MM-DD) are required."}, status=400)
+
+        user = request.user
+        org = user.organization
+
+        tasks = Task.objects.filter(
+            organization=org, due_date__gte=start, due_date__lte=end
+        )
+        if user.role not in ("SUPER_ADMIN", "ADMIN"):
+            tasks = tasks.filter(assigned_to=user)
+
+        meetings = Activity.objects.filter(
+            organization=org, activity_type=ActivityType.MEETING,
+            due_at__date__gte=start, due_at__date__lte=end,
+        )
+        if user.role not in ("SUPER_ADMIN", "ADMIN"):
+            meetings = meetings.filter(owner=user)
+
+        events = []
+        for t in tasks:
+            events.append({
+                "type": "task", "id": t.id, "title": t.title,
+                "date": t.due_date.isoformat(), "priority": t.priority, "status": t.status,
+            })
+        for m in meetings:
+            events.append({
+                "type": "meeting", "id": m.id, "title": m.subject,
+                "date": m.due_at.date().isoformat(), "time": m.due_at.time().isoformat(),
+            })
+
+        return Response(events)
