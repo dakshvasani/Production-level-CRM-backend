@@ -39,6 +39,7 @@ urlpatterns = [
     path("api/", include("activities.urls")),
     path("api/", include("tasks.urls")),
     path("api/", include("dashboard.urls")),
+    path("api/", include("reports.urls")),
 
     # App routes will be added here starting Day 2, e.g.:
     # path("api/auth/", include("accounts.urls")),
