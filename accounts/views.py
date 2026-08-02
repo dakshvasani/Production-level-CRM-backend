@@ -28,6 +28,21 @@ class CustomTokenObtainPairView(TokenObtainPairView):
     permission_classes = [AllowAny]
     serializer_class = CustomTokenObtainPairSerializer
 
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+        if response.status_code == 200:
+            from audit.models import AuthEvent, AuthEventType
+            username = request.data.get("username")
+            user = User.objects.filter(username=username).first()
+            if user:
+                AuthEvent.objects.create(
+                    organization=user.organization,
+                    user=user,
+                    event_type=AuthEventType.LOGIN,
+                    ip_address=request.META.get("REMOTE_ADDR"),
+                )
+        return response
+
 
 class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
@@ -40,6 +55,14 @@ class LogoutView(APIView):
             token.blacklist()
         except TokenError:
             return Response({"detail": "Invalid or expired token."}, status=400)
+
+        from audit.models import AuthEvent, AuthEventType
+        AuthEvent.objects.create(
+            organization=request.user.organization,
+            user=request.user,
+            event_type=AuthEventType.LOGOUT,
+            ip_address=request.META.get("REMOTE_ADDR"),
+        )
         return Response(status=status.HTTP_205_RESET_CONTENT)
 
 
