@@ -1,6 +1,9 @@
 from rest_framework import viewsets, permissions
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+
+from accounts.models import User
 from .models import Organization, Team
 from .serializers import OrganizationSerializer, TeamSerializer
 from .permissions import IsOrgAdmin
@@ -35,22 +38,32 @@ class TeamViewSet(OrganizationScopedQuerySetMixin, viewsets.ModelViewSet):
             return [permissions.IsAuthenticated(), IsOrgAdmin()]
         return [permissions.IsAuthenticated()]
 
+    def _find_member(self, team, user_id):
+        try:
+            return User.objects.get(id=user_id, organization=team.organization)
+        except (User.DoesNotExist, ValueError, TypeError):
+            raise ValidationError({"detail": "That user was not found in this organization."})
+
     @action(detail=True, methods=["post"])
     def add_member(self, request, pk=None):
         team = self.get_object()
-        user_id = request.data.get("user_id")
-        from accounts.models import User
-        user = User.objects.get(id=user_id, organization=team.organization)
-        user.team = team
-        user.save()
-        return Response({"detail": "Member added."})
+        member = self._find_member(team, request.data.get("user_id"))
+        member.team = team
+        # The team's manager manages its members. This Manager link is what
+        # lets a Manager see their people's customers, leads, deals and tasks.
+        if team.manager_id and member.pk != team.manager_id:
+            member.manager = team.manager
+        member.save()
+        return Response(TeamSerializer(team, context={"request": request}).data)
 
     @action(detail=True, methods=["post"])
     def remove_member(self, request, pk=None):
         team = self.get_object()
-        user_id = request.data.get("user_id")
-        from accounts.models import User
-        user = User.objects.get(id=user_id, team=team)
-        user.team = None
-        user.save()
-        return Response({"detail": "Member removed."})
+        member = self._find_member(team, request.data.get("user_id"))
+        if member.team_id != team.pk:
+            raise ValidationError({"detail": "That user is not a member of this team."})
+        member.team = None
+        if member.manager_id == team.manager_id:
+            member.manager = None
+        member.save()
+        return Response(TeamSerializer(team, context={"request": request}).data)

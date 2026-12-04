@@ -132,6 +132,7 @@ class CalendarView(APIView):
             events.append({
                 "type": "task", "id": t.id, "title": t.title,
                 "date": t.due_date.isoformat(), "priority": t.priority, "status": t.status,
+                "description": t.description,
             })
         for m in meetings:
             events.append({

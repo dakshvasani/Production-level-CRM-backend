@@ -33,23 +33,43 @@ class ProfileSerializer(serializers.ModelSerializer):
 
 class UserSerializer(serializers.ModelSerializer):
     manager_name = serializers.CharField(source="manager.get_full_name", read_only=True)
+    password = serializers.CharField(
+        write_only=True, required=False, validators=[validate_password]
+    )
 
     class Meta:
         model = User
         fields = [
             "id", "username", "email", "first_name", "last_name", "phone",
             "avatar", "role", "manager", "manager_name",
-            "is_active_employee", "date_joined",
+            "is_active_employee", "date_joined", "password",
         ]
         read_only_fields = ["id", "date_joined"]
 
+    def validate(self, attrs):
+        # A password is mandatory when creating, optional when editing.
+        if self.instance is None and not attrs.get("password"):
+            raise serializers.ValidationError(
+                {"password": "A password is required when creating a user."}
+            )
+        return attrs
+
     def create(self, validated_data):
-        password = User.objects.make_random_password()
+        password = validated_data.pop("password")
+        request = self.context.get("request")
+        # New users join the organization of the admin who creates them.
+        validated_data["organization"] = request.user.organization
         user = User(**validated_data)
         user.set_password(password)
         user.save()
-        # In production: send this password via email instead of returning it.
-        user._generated_password = password
+        return user
+
+    def update(self, instance, validated_data):
+        password = validated_data.pop("password", None)
+        user = super().update(instance, validated_data)
+        if password:
+            user.set_password(password)
+            user.save()
         return user
 
 
